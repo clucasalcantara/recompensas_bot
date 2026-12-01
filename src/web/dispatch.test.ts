@@ -364,3 +364,131 @@ test("verdade a Gi escreve e o Caio vê, no nível dos dois", async () => {
   assert.equal(refused.status, 400);
   assert.equal(called, 0);
 });
+
+test("abrir a verdade de novo limpa a rodada que tinha parado", async () => {
+  resetGate();
+  const house = deps();
+  const login = await dispatch(
+    {
+      method: "POST",
+      op: "login",
+      cookie: undefined,
+      body: { name: "Gi", password: "nala&hades" },
+      ip: "reset",
+      now: 30,
+      secure: false,
+    },
+    house,
+  );
+  const cookie = cookieOf(login);
+  await house.store.updateMesa((row) => {
+    row.kind = "verdade";
+    row.phase = "writing";
+    row.actor = "gi";
+    row.turn = "gi";
+    row.title = "parou";
+    row.line = "rascunho que travou";
+  });
+  const opened = await dispatch(
+    {
+      method: "POST",
+      op: "open",
+      cookie,
+      body: { kind: "verdade", heat: 2 },
+      ip: "reset",
+      now: 31,
+      secure: false,
+    },
+    house,
+  );
+  const body = opened.body as { phase: string; text: string; heat: number };
+  assert.equal(opened.status, 200);
+  assert.equal(body.phase, "writing");
+  assert.equal(body.text, "");
+  assert.equal(body.heat, 2);
+});
+
+test("geração antiga não grava por cima do jogo novo", async () => {
+  resetGate();
+  let release: (value: string) => void = () => {};
+  const slow = new Promise<string>((resolve) => {
+    release = resolve;
+  });
+  let started: () => void = () => {};
+  const startedPromise = new Promise<void>((resolve) => {
+    started = resolve;
+  });
+  let calls = 0;
+  const house = deps({
+    play: async (kind) => {
+      calls += 1;
+      if (calls === 1) {
+        started();
+        return slow;
+      }
+      assert.equal(kind, "dica");
+      return "Dica\nsegunda";
+    },
+  });
+  const login = await dispatch(
+    {
+      method: "POST",
+      op: "login",
+      cookie: undefined,
+      body: { name: "Caio", password: "nala&hades" },
+      ip: "race",
+      now: 40,
+      secure: false,
+    },
+    house,
+  );
+  const cookie = cookieOf(login);
+  const first = dispatch(
+    {
+      method: "POST",
+      op: "open",
+      cookie,
+      body: { kind: "brincadeira", heat: 3 },
+      ip: "race",
+      now: 41,
+      secure: false,
+    },
+    house,
+  );
+  await startedPromise;
+  const second = await dispatch(
+    {
+      method: "POST",
+      op: "open",
+      cookie,
+      body: { kind: "dica", heat: 1 },
+      ip: "race",
+      now: 42,
+      secure: false,
+    },
+    house,
+  );
+  const secondBody = second.body as { kind: string; text: string };
+  assert.equal(second.status, 200);
+  assert.equal(secondBody.kind, "dica");
+  assert.equal(secondBody.text, "segunda");
+  release("Brincadeira\nprimeira");
+  const late = (await first).body as { kind: string; text: string };
+  assert.equal(late.kind, "dica");
+  assert.equal(late.text, "segunda");
+  const seen = await dispatch(
+    {
+      method: "POST",
+      op: "mesa",
+      cookie,
+      body: {},
+      ip: "race",
+      now: 43,
+      secure: false,
+    },
+    house,
+  );
+  const table = seen.body as { kind: string; text: string };
+  assert.equal(table.kind, "dica");
+  assert.equal(table.text, "segunda");
+});

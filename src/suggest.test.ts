@@ -26,6 +26,8 @@ test("o pedido pede romance e sexo, sem catálogo", () => {
   assert.match(system, /romântico|Romance/);
   assert.match(system, /monogâmico/i);
   assert.match(system, /Nada nojento/);
+  assert.match(system, /ele e dele/);
+  assert.match(system, /sem poesia/i);
 
   const sexual = userPrompt({
     names,
@@ -34,7 +36,10 @@ test("o pedido pede romance e sexo, sem catálogo", () => {
     seed: "abc",
   });
   assert.match(sexual, /Gi e Lucas/);
-  assert.match(sexual, /explícito/);
+  assert.match(sexual, /Lucas é homem/);
+  assert.match(sexual, /Gi é mulher/);
+  assert.match(sexual, /sem detalhe gráfico/);
+  assert.doesNotMatch(sexual, /explícito/);
   assert.doesNotMatch(sexual, /Deixa o celular/);
   assert.match(
     userPrompt({ names, kind: "dica", tone: "romantico", seed: "abc", tastes: "Caio gosta de beijo." }),

@@ -109,6 +109,7 @@ export type Mesa = {
   title: string | null;
   line: string | null;
   offline: boolean;
+  draw: string | null;
   lucasSeen: number | null;
   giSeen: number | null;
 };
@@ -124,6 +125,7 @@ export function emptyMesa(): Mesa {
     title: null,
     line: null,
     offline: false,
+    draw: null,
     lucasSeen: null,
     giSeen: null,
   };

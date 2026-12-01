@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Config } from "../config.js";
 import { openAccount, redeemError, sessionError, type DomainError } from "../domain/ledger.js";
 import type { Heat, PlayKind } from "../domain/play.js";
@@ -218,10 +219,6 @@ async function openGame(req: WebRequest, deps: WebDeps, who: Who): Promise<WebRe
   if (POSED.has(kind as PlayKind)) {
     const mesa = await deps.store.updateMesa((row) => {
       if (heat) row.heat = heat;
-      if (row.kind === kind && row.phase === "writing" && row.actor) {
-        see(row, who, req.now);
-        return;
-      }
       hand(row, kind);
       see(row, who, req.now);
     });
@@ -237,23 +234,32 @@ async function openGame(req: WebRequest, deps: WebDeps, who: Who): Promise<WebRe
       row.title = null;
       row.line = null;
       row.offline = false;
+      row.draw = null;
       see(row, who, req.now);
     });
     return { status: 200, body: present(mesa, who, req.now) };
   }
+  const drawId = randomUUID();
   const ready = await deps.store.updateMesa((row) => {
     if (heat) row.heat = heat;
-    see(row, who, req.now);
-  });
-  const card = await draw(deps, kind, ready.heat, undefined);
-  const mesa = await deps.store.updateMesa((row) => {
     row.kind = kind;
     row.phase = "card";
     row.actor = null;
     row.cara = null;
+    row.title = null;
+    row.line = null;
+    row.offline = false;
+    row.draw = drawId;
+    see(row, who, req.now);
+  });
+  const card = await draw(deps, kind, ready.heat, undefined);
+  const mesa = await deps.store.updateMesa((row) => {
+    if (row.draw !== drawId) return;
+    row.phase = "card";
     row.title = card.title;
     row.line = card.text;
     row.offline = card.offline;
+    row.draw = null;
     see(row, who, req.now);
   });
   return { status: 200, body: present(mesa, who, req.now) };
@@ -276,16 +282,31 @@ async function chooseCara(req: WebRequest, deps: WebDeps, who: Who): Promise<Web
 }
 
 async function flip(req: WebRequest, deps: WebDeps, who: Who): Promise<WebResult> {
-  const current = await deps.store.updateMesa((row) => see(row, who, req.now));
-  if (current.phase !== "role" || current.kind !== "moeda" || !current.cara) {
-    return { status: 400, body: { error: "Escolhe quem é cara." } };
-  }
-  const card = await draw(deps, "moeda", current.heat, current.cara);
+  const heat = givenHeat(asRecord(req.body).heat);
+  const drawId = randomUUID();
+  let error = "";
+  const current = await deps.store.updateMesa((row) => {
+    see(row, who, req.now);
+    if (row.kind !== "moeda" || !row.cara || (row.phase !== "role" && row.phase !== "card")) {
+      error = "Escolhe quem é cara.";
+      return;
+    }
+    if (heat) row.heat = heat;
+    row.phase = "card";
+    row.title = null;
+    row.line = null;
+    row.offline = false;
+    row.draw = drawId;
+  });
+  if (error) return { status: 400, body: { error } };
+  const card = await draw(deps, "moeda", current.heat, current.cara ?? undefined);
   const mesa = await deps.store.updateMesa((row) => {
+    if (row.draw !== drawId) return;
     row.phase = "card";
     row.title = card.title;
     row.line = card.text;
     row.offline = card.offline;
+    row.draw = null;
     see(row, who, req.now);
   });
   return { status: 200, body: present(mesa, who, req.now) };
@@ -313,6 +334,7 @@ async function writeLine(req: WebRequest, deps: WebDeps, who: Who): Promise<WebR
     row.title = row.kind === "desafio" ? `Desafio pra ${asker}` : `${asker} pergunta pra ${other}`;
     row.line = text;
     row.offline = false;
+    row.draw = null;
     pass(row);
   });
   if (error) return { status: 400, body: { error } };
@@ -333,6 +355,7 @@ async function clearMesa(deps: WebDeps, who: Who, now: number): Promise<WebResul
       title: null,
       line: null,
       offline: false,
+      draw: null,
       lucasSeen,
       giSeen,
     });
@@ -361,6 +384,7 @@ async function play(req: WebRequest, deps: WebDeps, who: Who): Promise<WebResult
     row.title = card.title;
     row.line = card.text;
     row.offline = card.offline;
+    row.draw = null;
     see(row, who, req.now);
   });
   return { status: 200, body: card };
@@ -383,7 +407,11 @@ async function draw(
   } catch (error) {
     console.error(error instanceof Error ? error.message : error);
   }
-  const together = [guide, "Os dois estão vendo esta carta, cada um no seu celular. Fale com os dois."]
+  const together = [
+    guide,
+    `${names.lucasName} é homem. ${names.giName} é mulher. Não troque os dois.`,
+    "Os dois estão vendo esta carta, cada um no seu celular. Fale com os dois, em frase curta, sem poesia.",
+  ]
     .filter((line) => line && line.length > 0)
     .join("\n");
   try {
@@ -697,6 +725,7 @@ function hand(row: Mesa, kind: string) {
   row.title = null;
   row.line = null;
   row.offline = false;
+  row.draw = null;
 }
 
 function pass(row: Mesa) {

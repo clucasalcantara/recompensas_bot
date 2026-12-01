@@ -29,6 +29,8 @@ export function Casa({ names, initialHouse }: { names: Names; initialHouse: Hous
   const toastTimer = useRef(0);
   const reduce = useReducedMotion();
 
+  const pending = useRef(0);
+
   function ping(message: string) {
     if (!message) return;
     setToast(message);
@@ -41,9 +43,13 @@ export function Casa({ names, initialHouse }: { names: Names; initialHouse: Hous
     if (next.line) ping(next.line);
   }
 
-  async function run(fn: () => Promise<void>): Promise<boolean> {
-    if (busy) return false;
-    setBusy(true);
+  async function run(fn: () => Promise<void>, mode: "lock" | "free" = "lock"): Promise<boolean> {
+    const lock = mode === "lock";
+    if (lock && pending.current > 0) return false;
+    if (lock) {
+      pending.current += 1;
+      setBusy(true);
+    }
     try {
       await fn();
       return true;
@@ -52,7 +58,10 @@ export function Casa({ names, initialHouse }: { names: Names; initialHouse: Hous
       else ping(error instanceof Error ? error.message : "Não deu.");
       return false;
     } finally {
-      setBusy(false);
+      if (lock) {
+        pending.current -= 1;
+        setBusy(false);
+      }
     }
   }
 

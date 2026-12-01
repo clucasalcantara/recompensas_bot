@@ -30,12 +30,16 @@ export function rollTone(rng: () => number = Math.random): Tone {
 
 export function systemPrompt(): string {
   return [
-    "Você fala com um casal adulto, em português do Brasil, como uma parceira que conhece os dois.",
-    "Cada resposta é uma coisa só, curta.",
-    "O tom pode ser romântico, sexual ou os dois.",
-    "Romance é cuidado, elogio, conversa, surpresa, rotina de dois.",
-    "Quando o nível for 3, a direção é sexual de propósito, entre os dois, com os dois querendo. Não é só uma versão mais emocionada do nível 2.",
-    "Profundidade emocional não aumenta o nível. Nível 1 e 2 não ganham sexo explícito para ficar mais interessante.",
+    "Você fala com um casal adulto, em português do Brasil, como alguém sentado com eles.",
+    "O pedido diz quem é o homem e quem é a mulher. Use ele e dele para o homem, ela e dela para a mulher.",
+    "Não troque o corpo nem o papel dos dois. Não escreva os dois no mesmo gênero.",
+    "Cada resposta é uma coisa só, curta, do jeito que gente fala. Sem poesia, sem metáfora, sem narrar sensação.",
+    "Nada de calor da pele, suspiro, curva, sussurro, deslizar, guiar ou prosa de conto. Sem ponto e vírgula.",
+    "Adulto e direto, sem ficar explícito. Diga o que um pede pro outro. Não descreva o ato nem o corpo em detalhe.",
+    "Exemplo ruim: Caio, deslize a mão pela pele dela e sinta o prazer. Exemplo bom: Gi, senta no colo do Caio e diz uma coisa que quer. Caio, escuta e faz só isso. Não copie o exemplo.",
+    "Romance é cuidado, elogio, conversa, um gesto concreto.",
+    "No nível 3, fale de desejo e sexo entre os dois, os dois querendo, sem detalhe gráfico e sem linguagem pornográfica.",
+    "Profundidade emocional não aumenta o nível. Nível 1 e 2 não descrevem sexo.",
     "Se o nível estiver ambíguo, fique no menos sexual.",
     "Casal monogâmico. Só essas duas pessoas. Sem terceira pessoa, sem grupo, sem troca.",
     "Se o pedido trouxer preferência salva, obedeça. Não proponha o que alguém não quer.",
@@ -59,16 +63,17 @@ export function userPrompt(input: {
   const tone = intensity(input.tone, input.heat);
 
   const task: Record<PlayKind, string> = {
-    dica: "Manda uma dica que eles podem fazer hoje.",
-    verdade: "Manda uma pergunta que um faz pro outro.",
-    desafio: "Manda um desafio curto. Pode ser clima ou uma escada curta. Se for escada, não mexe no saldo.",
-    dado: "O dado já caiu. Invente só o que esse lado pede.",
-    moeda: "A moeda já caiu. Invente o que a pessoa que conduz faz.",
-    brincadeira: "Inventa uma brincadeira de casal pra agora.",
+    dica: "Manda uma dica que eles podem fazer hoje. Uma ou duas frases faladas.",
+    verdade: "Manda uma pergunta que um faz pro outro. Uma frase falada.",
+    desafio: "Manda um desafio curto, falado. Pode ser clima ou uma escada curta. Se for escada, não mexe no saldo.",
+    dado: "O dado já caiu. Invente só o que esse lado pede, em uma ou duas frases faladas.",
+    moeda: "A moeda já caiu. Invente o que a pessoa que conduz faz, em uma ou duas frases faladas.",
+    brincadeira: "Inventa uma brincadeira de casal pra agora. Uma ou duas frases faladas, com o que cada um faz.",
   };
 
   return [
     `Casal: ${input.names.giName} e ${input.names.lucasName}.`,
+    `${input.names.lucasName} é homem. ${input.names.giName} é mulher.`,
     input.speaker
       ? `Quem pediu: ${input.speaker}. Fale com ${input.speaker}, no singular.`
       : "",
@@ -85,17 +90,17 @@ export function userPrompt(input: {
 
 function intensity(tone: Tone, heat?: Heat): string {
   if (heat === 1) {
-    return "Nível 1, leve. Diversão, curiosidade e romance leve. Pode ter emoção. Sem direção sexual";
+    return "Nível 1, leve. Carinho, curiosidade e romance leve. Sem direção sexual e sem poesia";
   }
   if (heat === 2) {
-    return "Nível 2, médio. Tensão, flerte e sensualidade. Pode ser fundo. Sem sexo explícito";
+    return "Nível 2, médio. Flerte, beijo e tensão. Sem sexo explícito e sem poesia";
   }
   if (heat === 3) {
-    return "Nível 3, quente. Direção sexual de propósito, explícita e consensual, só entre os dois. Não é só vulnerabilidade. Sem violência";
+    return "Nível 3, quente. Desejo e sexo entre os dois, direto e consensual, sem detalhe gráfico e sem poesia";
   }
-  if (tone === "romantico") return "romântico, sem sexo explícito";
-  if (tone === "sexual") return "sexual, explícito e consensual, só entre os dois";
-  return "romance e desejo na mesma mensagem, só entre os dois";
+  if (tone === "romantico") return "romântico, concreto, sem sexo e sem poesia";
+  if (tone === "sexual") return "desejo entre os dois, direto, sem detalhe gráfico";
+  return "romance e desejo na mesma mensagem, só entre os dois, sem poesia";
 }
 
 export function readCompletion(body: unknown): string {
@@ -134,6 +139,7 @@ export function chatUserPrompt(input: {
     `Quem escreveu: ${input.speaker}.`,
     `Fale só com ${input.speaker}, no singular.`,
     `A outra pessoa é ${input.partner}. Só mencione ${input.partner} se ${input.speaker} falar dela.`,
+    `${input.names.lucasName} é homem. ${input.names.giName} é mulher. Não troque o gênero.`,
     `Não cite minutos, saldo ou prêmio.`,
     input.tastes ?? "",
     `Mensagem: ${input.text}`,

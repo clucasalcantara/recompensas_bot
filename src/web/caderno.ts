@@ -72,28 +72,28 @@ const MID: Record<string, string[]> = {
 
 const HOT: Record<string, string[]> = {
   dica: [
-    "{gi}, diz pro {lucas} exatamente o que você quer que ele faça com você agora.",
-    "{lucas}, pede pra {gi} escolher o quarto e o que sai da roupa.",
+    "{gi}, fala pro {lucas} o que você quer dele agora, sem rodeio.",
+    "{lucas}, pergunta pra {gi} até onde ela quer ir hoje, e espera a resposta.",
   ],
   verdade: [
-    "{lucas}, pergunta pra {gi} o que ela quer na boca hoje, e espera a resposta inteira.",
-    "{gi}, pergunta pro {lucas} como ele quer gozar, e só faz isso se os dois quiserem.",
+    "{lucas}, pergunta pra {gi} qual vontade ela ainda não te falou.",
+    "{gi}, pergunta pro {lucas} o que ele quer fazer com você quando a porta fechar.",
   ],
   desafio: [
-    "Cinco minutos em que um conduz e o outro só recebe. Depois trocam, se os dois pedirem.",
-    "{gi}, senta de frente pro {lucas} e mostra, com a mão, o ritmo que você quer.",
+    "Cinco minutos em que um pede e o outro faz. Os dois podem parar quando quiserem.",
+    "{gi}, senta de frente pro {lucas} e diz, com palavras, o ritmo que você quer.",
   ],
   dado: [
-    "O número é quantos minutos um fica entre as pernas do outro, do jeito que os dois combinarem.",
-    "Quem tirou escolhe massagem ou boca, e o outro diz até onde vai.",
+    "O número é quantos minutos um cuida do outro, do jeito que os dois combinarem.",
+    "Quem tirou escolhe massagem ou beijo demorado, e o outro diz até onde vai.",
   ],
   moeda: [
     "Quem conduz pede o que quer, com palavras claras, e para no instante em que o outro disser.",
     "Quem conduz tira uma peça e pede a próxima, só se o outro concordar.",
   ],
   brincadeira: [
-    "Um diz uma frase suja que é verdade. O outro repete com o que acrescentaria.",
-    "Escolham uma regra de hoje: quem pede, para quando quiser, e os dois obedecem o pare.",
+    "Um diz uma vontade de hoje, concreta. O outro diz se topa, e como.",
+    "Escolham uma regra: quem pede, para quando quiser, e os dois obedecem o pare.",
   ],
 };
 

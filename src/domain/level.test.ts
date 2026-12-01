@@ -39,6 +39,9 @@ test("o pedido do nível 2 não pede explícito e o 3 pede sexo", () => {
   const medium = userPrompt({ names, kind: "verdade", tone: "misto", heat: 2, seed: "a" });
   const hot = userPrompt({ names, kind: "verdade", tone: "sexual", heat: 3, seed: "a" });
   assert.match(medium, /Sem sexo explícito/);
-  assert.doesNotMatch(medium, /Direção sexual de propósito/);
-  assert.match(hot, /Direção sexual de propósito/);
+  assert.match(medium, /Caio é homem/);
+  assert.match(medium, /Gi é mulher/);
+  assert.doesNotMatch(medium, /Desejo e sexo/);
+  assert.match(hot, /Desejo e sexo/);
+  assert.match(hot, /sem detalhe gráfico/);
 });

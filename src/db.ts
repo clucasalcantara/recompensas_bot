@@ -293,7 +293,7 @@ function bind(pool: Pool, people: { giUserId: number | null }): Store {
           `UPDATE mesa SET
              heat = $1, kind = $2, phase = $3, actor = $4, cara = $5,
              title = $6, line = $7, offline = $8, lucas_seen = $9, gi_seen = $10,
-             turn = $11, updated_at = now()
+             turn = $11, draw = $12, updated_at = now()
            WHERE id = 1`,
           [
             current.heat,
@@ -307,6 +307,7 @@ function bind(pool: Pool, people: { giUserId: number | null }): Store {
             current.lucasSeen,
             current.giSeen,
             current.turn,
+            current.draw,
           ],
         );
         await client.query("COMMIT");
@@ -452,6 +453,7 @@ type MesaRow = {
   title: string | null;
   line: string | null;
   offline: boolean;
+  draw: string | null;
   lucas_seen: number | string | null;
   gi_seen: number | string | null;
 };
@@ -459,7 +461,7 @@ type MesaRow = {
 async function readMesa(client: Pick<Pool, "query">): Promise<Mesa> {
   await client.query(`INSERT INTO mesa (id) VALUES (1) ON CONFLICT (id) DO NOTHING`);
   const result = await client.query<MesaRow>(
-    `SELECT heat, kind, phase, actor, cara, title, line, offline, lucas_seen, gi_seen, turn
+    `SELECT heat, kind, phase, actor, cara, title, line, offline, draw, lucas_seen, gi_seen, turn
      FROM mesa WHERE id = 1 FOR UPDATE`,
   );
   const row = result.rows[0];
@@ -475,6 +477,7 @@ async function readMesa(client: Pick<Pool, "query">): Promise<Mesa> {
     title: row.title,
     line: row.line,
     offline: row.offline,
+    draw: row.draw,
     lucasSeen: seenOf(row.lucas_seen),
     giSeen: seenOf(row.gi_seen),
   };

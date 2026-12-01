@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleHelp, Coins, Dice5, MessageCircle, PartyPopper, Swords } from "lucide-react";
+import { CircleHelp, Coins, Dice5, MessageCircle, PartyPopper, RefreshCw, Swords } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,7 @@ type GameId = (typeof games)[number][0];
 type Side = "lucas" | "gi";
 
 const posed = new Set<GameId>(["verdade", "desafio"]);
+const generated = new Set<GameId>(["dica", "dado", "brincadeira", "moeda"]);
 
 export function PlayView({
   house,
@@ -31,23 +32,26 @@ export function PlayView({
 }: {
   house: House;
   busy: boolean;
-  run: (fn: () => Promise<void>) => Promise<boolean>;
+  run: (fn: () => Promise<void>, mode?: "lock" | "free") => Promise<boolean>;
   onAuth: () => void;
 }) {
   const [table, setTable] = useState<Table | null>(null);
   const [draft, setDraft] = useState("");
   const [thinking, setThinking] = useState(false);
-  const hold = useRef(false);
+  const flight = useRef(0);
+  const rev = useRef(0);
   const onAuthRef = useRef(onAuth);
   onAuthRef.current = onAuth;
+  const heatRef = useRef<1 | 2 | 3>(1);
 
   useEffect(() => {
     let stop = false;
     async function pull() {
-      if (hold.current) return;
+      if (flight.current > 0) return;
+      const seen = rev.current;
       try {
         const next = await api<Table>("mesa", {});
-        if (!stop && !hold.current) setTable(next);
+        if (!stop && flight.current === 0 && rev.current === seen) setTable(next);
       } catch (error) {
         if (error instanceof ApiError && error.auth) onAuthRef.current();
       }
@@ -62,14 +66,20 @@ export function PlayView({
 
   useEffect(() => {
     if (table?.phase !== "writing") setDraft("");
-  }, [table?.phase]);
+  }, [table?.phase, table?.actor]);
 
-  async function mutate(fn: () => Promise<Table>) {
-    hold.current = true;
+  async function mutate(fn: () => Promise<Table>, showThinking = false) {
+    const mine = ++rev.current;
+    flight.current += 1;
+    if (showThinking) setThinking(true);
     try {
-      await run(async () => setTable(await fn()));
+      await run(async () => {
+        const next = await fn();
+        if (rev.current === mine) setTable(next);
+      }, "free");
     } finally {
-      hold.current = false;
+      flight.current -= 1;
+      if (showThinking && rev.current === mine) setThinking(false);
     }
   }
 
@@ -78,15 +88,52 @@ export function PlayView({
   }
 
   const heat = table?.heat ?? 1;
+  heatRef.current = heat;
   const kind = (table?.kind || "") as GameId | "";
   const mine = table?.writer === house.who;
-  const ticket: Ticket | null = thinking
+  const aiCard = !!kind && generated.has(kind) && table?.phase === "card";
+  const posedRound = !!kind && posed.has(kind) && (table?.phase === "writing" || table?.phase === "card");
+  const pendingCard = aiCard && !table?.text;
+  const ticket: Ticket | null = thinking || pendingCard
     ? { title: "Pensando", text: "Um segundo." }
     : table?.phase === "card"
       ? { title: table.title, text: table.text, offline: table.offline }
       : table?.phase === "writing" && !mine
         ? { title: kind === "desafio" ? "Desafio" : "Verdade", text: waiting(table, nameOf) }
         : null;
+  const again = thinking ? null : aiCard && table?.text ? "Outra" : posedRound && ticket ? "De novo" : null;
+
+  function startGame(id: GameId, nextHeat = heatRef.current) {
+    if (posed.has(id)) setDraft("");
+    setTable((current) =>
+      current
+        ? {
+            ...current,
+            kind: id,
+            heat: nextHeat,
+            title: "",
+            text: "",
+            offline: false,
+            phase: id === "moeda" ? "role" : posed.has(id) ? "writing" : "card",
+            cara: id === "moeda" ? null : current.cara,
+            actor: null,
+            writer: null,
+          }
+        : current,
+    );
+    const fresh = !posed.has(id) && id !== "moeda";
+    void mutate(() => api<Table>("open", { kind: id, heat: nextHeat }), fresh);
+  }
+
+  function againNow() {
+    if (!kind) return;
+    if (kind === "moeda" && table?.phase === "card") {
+      setTable((current) => (current ? { ...current, title: "", text: "", offline: false } : current));
+      void mutate(() => api<Table>("flip", { heat: heatRef.current }), true);
+      return;
+    }
+    startGame(kind, heatRef.current);
+  }
 
   return (
     <section className="space-y-8">
@@ -101,7 +148,7 @@ export function PlayView({
         </p>
       </header>
 
-      <TicketCard ticket={ticket} kind={kind} />
+      <TicketCard ticket={ticket} kind={kind} again={again} onAgain={again ? againNow : undefined} />
 
       <div className="space-y-5 rounded-3xl bg-card p-4 shadow-sm ring-1 ring-foreground/8">
         <div className="space-y-2">
@@ -113,6 +160,15 @@ export function PlayView({
               if (value !== "1" && value !== "2" && value !== "3") return;
               const next = Number(value) as 1 | 2 | 3;
               setTable((current) => (current ? { ...current, heat: next } : current));
+              if (table?.phase === "card" && kind && generated.has(kind)) {
+                if (kind === "moeda") {
+                  setTable((current) => (current ? { ...current, heat: next, title: "", text: "", offline: false } : current));
+                  void mutate(() => api<Table>("flip", { heat: next }), true);
+                  return;
+                }
+                startGame(kind, next);
+                return;
+              }
               void mutate(() => api<Table>("heat", { heat: next }));
             }}
             className="grid w-full grid-cols-3"
@@ -136,18 +192,8 @@ export function PlayView({
               type="button"
               variant={kind === id && table?.phase !== "idle" ? "default" : "outline"}
               className="h-12 justify-start gap-2 px-4"
-              disabled={busy || !table}
-              onClick={() => {
-                const ai = !posed.has(id) && id !== "moeda";
-                if (ai) setThinking(true);
-                void mutate(async () => {
-                  try {
-                    return await api<Table>("open", { kind: id, heat });
-                  } finally {
-                    setThinking(false);
-                  }
-                });
-              }}
+              disabled={!table}
+              onClick={() => startGame(id)}
             >
               <Icon className="size-4" aria-hidden="true" />
               {label}
@@ -181,14 +227,8 @@ export function PlayView({
               className="w-full"
               disabled={busy || !table.cara}
               onClick={() => {
-                setThinking(true);
-                void mutate(async () => {
-                  try {
-                    return await api<Table>("flip", {});
-                  } finally {
-                    setThinking(false);
-                  }
-                });
+                setTable((current) => (current ? { ...current, title: "", text: "", offline: false, phase: "card" } : current));
+                void mutate(() => api<Table>("flip", { heat: heatRef.current }), true);
               }}
             >
               Jogar a moeda
@@ -212,9 +252,14 @@ export function PlayView({
               placeholder={kind === "desafio" ? "O que a pessoa faz" : "A pergunta"}
               onChange={(event) => setDraft(event.target.value)}
             />
-            <Button type="submit" disabled={busy || !draft.trim()}>
-              Mandar
-            </Button>
+            <div className="flex gap-3">
+              <Button type="submit" disabled={busy || !draft.trim()}>
+                Mandar
+              </Button>
+              <Button type="button" variant="outline" onClick={() => kind && startGame(kind)}>
+                De novo
+              </Button>
+            </div>
           </form>
         ) : null}
       </div>
@@ -238,7 +283,17 @@ function waiting(table: Table, nameOf: (side: Side) => string) {
   return `${writer} está escrevendo a pergunta.`;
 }
 
-export function TicketCard({ ticket, kind }: { ticket: Ticket | null; kind?: string }) {
+export function TicketCard({
+  ticket,
+  kind,
+  again,
+  onAgain,
+}: {
+  ticket: Ticket | null;
+  kind?: string;
+  again?: string | null;
+  onAgain?: () => void;
+}) {
   const reduce = useReducedMotion();
   const thinking = ticket?.title === "Pensando";
 
@@ -262,6 +317,12 @@ export function TicketCard({ ticket, kind }: { ticket: Ticket | null; kind?: str
             </p>
             {ticket.offline ? (
               <p className="mt-4 text-sm text-muted-foreground">Veio do caderno. A cabeça do bot não respondeu.</p>
+            ) : null}
+            {again && onAgain ? (
+              <Button type="button" variant="outline" className="mt-5" onClick={onAgain}>
+                <RefreshCw className="size-4" aria-hidden="true" />
+                {again}
+              </Button>
             ) : null}
           </motion.article>
         ) : (
